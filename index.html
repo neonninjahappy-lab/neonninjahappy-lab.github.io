@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Image Viewer</title>
+  <title>CloudFurm — Status Notice</title>
   <style>
     * {
       box-sizing: border-box;
@@ -12,48 +12,130 @@
     }
 
     body {
-      background-color: #0b0b0c;
-      color: #ffffff;
+      background-color: #09090b;
+      color: #f4f4f5;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       display: flex;
-      flex-direction: column;
-      align-items: center;
       justify-content: center;
+      align-items: center;
       min-height: 100vh;
-      padding: 16px;
+      padding: 24px 16px;
+      line-height: 1.5;
     }
 
-    .viewer-container {
-      position: relative;
-      max-width: 440px;
+    .container {
       width: 100%;
+      max-width: 520px;
+      background-color: #121215;
+      border: 1px solid #27272a;
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.75);
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 12px;
+      gap: 22px;
     }
 
-    .image-wrapper {
-      width: 100%;
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid #26272b;
-      background-color: #000000;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+    .header {
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      gap: 10px;
+      border-bottom: 1px solid #27272a;
+      padding-bottom: 18px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      align-self: flex-start;
+      background-color: rgba(245, 158, 11, 0.12);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .notice-box {
+      background-color: #18181b;
+      border: 1px solid #27272a;
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .notice-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #a1a1aa;
+    }
+
+    .notice-text {
+      font-size: 15px;
+      color: #e4e4e7;
+    }
+
+    .evidence-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .evidence-header {
+      display: flex;
+      justify-content: space-between;
       align-items: center;
     }
 
-    .image-wrapper img {
+    .evidence-label {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #a1a1aa;
+    }
+
+    .image-card {
+      position: relative;
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #27272a;
+      background-color: #000000;
+    }
+
+    .image-card img {
       width: 100%;
       height: auto;
       display: block;
-      transition: transform 0.25s ease;
       cursor: zoom-in;
+      transition: transform 0.25s ease;
     }
 
-    .image-wrapper img.zoomed {
+    .image-card img.zoomed {
       transform: scale(1.65);
       cursor: zoom-out;
     }
@@ -61,51 +143,96 @@
     .controls {
       display: flex;
       gap: 10px;
-      width: 100%;
-      justify-content: center;
     }
 
     button {
-      background-color: #1e1f22;
-      color: #f2f3f5;
-      border: 1px solid #2e3035;
-      padding: 8px 16px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 500;
+      flex: 1;
+      background-color: #1f1f23;
+      color: #f4f4f5;
+      border: 1px solid #323238;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
       cursor: pointer;
       transition: background-color 0.2s ease, border-color 0.2s ease;
     }
 
     button:hover {
-      background-color: #2b2d31;
-      border-color: #3f4147;
+      background-color: #27272c;
+      border-color: #46464f;
     }
 
     button:active {
       transform: scale(0.98);
     }
+
+    .footer {
+      border-top: 1px solid #27272a;
+      padding-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #71717a;
+    }
   </style>
 </head>
 <body>
-  <div class="viewer-container">
-    <div class="image-wrapper" id="imageWrapper">
-      <img
-        id="displayImage"
-        src="GEM_PHOTO_A7C9CD08-3C69-4C10-9FFA-85BF254BDFA9_L0_001_recent_photo_764FA937-1159-464A-B9F0-7CAC178EF0CD.jpg"
-        alt="Uploaded Image"
-      />
-    </div>
-    <div class="controls">
-      <button id="zoomBtn" type="button">Toggle Zoom</button>
-      <button id="resetBtn" type="button">Reset View</button>
-    </div>
-  </div>
+  <main class="container">
+    <header class="header">
+      <div class="badge">
+        <span class="badge-dot"></span>
+        <span>Service Paused</span>
+      </div>
+      <h1>CloudFurm Status Update</h1>
+    </header>
+
+    <section class="notice-box">
+      <div class="notice-title">Announcement</div>
+      <p class="notice-text">
+        CloudFurm is currently going on pause due to some conflict between 2 admins. Further updates will be shared once things are resolved.
+      </p>
+    </section>
+
+    <section class="evidence-section">
+      <div class="evidence-header">
+        <span class="evidence-label">Reference Screenshot</span>
+      </div>
+
+      <div class="image-card">
+        <img
+          id="statusImage"
+          src="GEM_PHOTO_A7C9CD08-3C69-4C10-9FFA-85BF254BDFA9_L0_001_recent_photo_764FA937-1159-464A-B9F0-7CAC178EF0CD.jpg"
+          alt="Reference Screenshot"
+        />
+      </div>
+
+      <div class="controls">
+        <button id="zoomBtn" type="button">Toggle Zoom</button>
+        <button id="resetBtn" type="button">Reset View</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>CloudFurm Administration</span>
+      <span id="timestamp"></span>
+    </footer>
+  </main>
 
   <script>
-    const img = document.getElementById("displayImage");
+    const img = document.getElementById("statusImage");
     const zoomBtn = document.getElementById("zoomBtn");
     const resetBtn = document.getElementById("resetBtn");
+    const timestampEl = document.getElementById("timestamp");
+
+    // Set current date dynamically
+    const now = new Date();
+    timestampEl.textContent = now.toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric"
+    });
 
     function toggleZoom() {
       img.classList.toggle("zoomed");
