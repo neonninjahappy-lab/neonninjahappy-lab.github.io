@@ -1,0 +1,1774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Roblox Baseplate Game with Chat & Supabase Multiplayer</title>
+<style>
+:root {
+--font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+* {
+box-sizing: border-box;
+margin: 0;
+padding: 0;
+user-select: none;
+-webkit-user-select: none;
+touch-action: none;
+}
+body, html {
+width: 100%;
+height: 100%;
+overflow: hidden;
+background-color: #000000;
+font-family: var(--font-family);
+color: #ffffff;
+}
+#webgl-container {
+width: 100%;
+height: 100%;
+position: absolute;
+top: 0;
+left: 0;
+outline: none;
+}
+/* Roblox In-Game TopBar UI */
+.roblox-topbar {
+position: absolute;
+top: 12px;
+left: 16px;
+display: flex;
+align-items: center;
+gap: 8px;
+pointer-events: none;
+z-index: 10;
+}
+.topbar-left {
+display: flex;
+align-items: center;
+gap: 8px;
+pointer-events: auto;
+}
+.roblox-logo-btn {
+width: 48px;
+height: 48px;
+background: linear-gradient(135deg, #60b9ff 0%, #1a75ff 100%);
+border-radius: 16px;
+display: flex;
+align-items: center;
+justify-content: center;
+cursor: pointer;
+box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+border: none;
+outline: none;
+transition: transform 0.1s;
+}
+.roblox-logo-btn:active {
+transform: scale(0.92);
+}
+.roblox-logo-btn svg {
+width: 26px;
+height: 26px;
+fill: #ffffff;
+}
+/* Custom Chat Button replacing empty capsule */
+.roblox-chat-btn {
+width: 48px;
+height: 48px;
+background: rgba(30, 35, 42, 0.85);
+backdrop-filter: blur(10px);
+-webkit-backdrop-filter: blur(10px);
+border-radius: 16px;
+display: flex;
+align-items: center;
+justify-content: center;
+cursor: pointer;
+box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+border: 1px solid rgba(255, 255, 255, 0.12);
+outline: none;
+transition: transform 0.1s, background 0.2s;
+position: relative;
+}
+.roblox-chat-btn:hover {
+background: rgba(45, 52, 60, 0.95);
+}
+.roblox-chat-btn:active {
+transform: scale(0.92);
+}
+.roblox-chat-btn svg {
+width: 24px;
+height: 24px;
+fill: #ffffff;
+}
+/* Chat Notification Dot Badge */
+.chat-badge {
+position: absolute;
+top: 6px;
+right: 6px;
+width: 10px;
+height: 10px;
+background: #2ecc71;
+border-radius: 50%;
+border: 2px solid #1a1a1a;
+display: none;
+}
+.chat-badge.active {
+display: block;
+}
+/* --- AUTH OVERLAY FOR MULTIPLAYER USERNAME --- */
+#auth-overlay {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+background: rgba(0, 0, 0, 0.8);
+backdrop-filter: blur(10px);
+-webkit-backdrop-filter: blur(10px);
+z-index: 200;
+display: flex;
+align-items: center;
+justify-content: center;
+}
+.auth-modal {
+width: 360px;
+background: rgba(36, 41, 46, 0.95);
+border: 1px solid rgba(255, 255, 255, 0.15);
+border-radius: 16px;
+padding: 30px;
+display: flex;
+flex-direction: column;
+gap: 16px;
+box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+text-align: center;
+}
+.auth-modal h2 {
+font-size: 22px;
+font-weight: 700;
+color: #ffffff;
+}
+.auth-modal p {
+font-size: 13px;
+color: rgba(255,255,255,0.7);
+line-height: 1.4;
+}
+.auth-input {
+width: 100%;
+height: 42px;
+background: rgba(0, 0, 0, 0.4);
+border: 1px solid rgba(255, 255, 255, 0.2);
+border-radius: 8px;
+padding: 0 14px;
+color: #ffffff;
+font-size: 14px;
+outline: none;
+transition: border-color 0.2s;
+}
+.auth-input:focus {
+border-color: #00a2ff;
+}
+.auth-btn {
+width: 100%;
+height: 44px;
+background: #00a2ff;
+border: none;
+border-radius: 8px;
+color: #ffffff;
+font-size: 15px;
+font-weight: 600;
+cursor: pointer;
+transition: background 0.2s, transform 0.1s;
+}
+.auth-btn:hover {
+background: #008be6;
+}
+.auth-btn:active {
+transform: scale(0.97);
+}
+.auth-error {
+color: #e74c3c;
+font-size: 12px;
+min-height: 16px;
+}
+/* --- MODERN SMOOTH CHAT OVERLAY --- */
+#chat-overlay {
+position: absolute;
+top: 72px;
+left: 16px;
+width: 340px;
+height: 380px;
+background: rgba(24, 28, 33, 0.82);
+backdrop-filter: blur(18px);
+-webkit-backdrop-filter: blur(18px);
+border-radius: 14px;
+box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+display: flex;
+flex-direction: column;
+overflow: hidden;
+border: 1px solid rgba(255, 255, 255, 0.1);
+z-index: 90;
+opacity: 0;
+transform: translateY(-10px) scale(0.96);
+pointer-events: none;
+transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#chat-overlay.active {
+opacity: 1;
+transform: translateY(0) scale(1);
+pointer-events: auto;
+}
+.chat-header {
+height: 48px;
+background: rgba(18, 22, 26, 0.9);
+display: flex;
+align-items: center;
+justify-content: space-between;
+padding: 0 16px;
+border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+font-size: 14px;
+font-weight: 600;
+}
+.chat-close-btn {
+background: none;
+border: none;
+cursor: pointer;
+color: rgba(255, 255, 255, 0.6);
+display: flex;
+align-items: center;
+justify-content: center;
+transition: color 0.2s;
+}
+.chat-close-btn:hover {
+color: #ffffff;
+}
+.chat-close-btn svg {
+width: 18px;
+height: 18px;
+fill: currentColor;
+}
+.chat-messages-container {
+flex: 1;
+overflow-y: auto;
+padding: 12px 16px;
+display: flex;
+flex-direction: column;
+gap: 8px;
+scroll-behavior: smooth;
+}
+.chat-message-item {
+font-size: 13px;
+line-height: 1.4;
+word-break: break-word;
+animation: fadeInMessage 0.25s ease-out;
+}
+@keyframes fadeInMessage {
+from { opacity: 0; transform: translateY(6px); }
+to { opacity: 1; transform: translateY(0); }
+}
+.chat-sender-name {
+font-weight: 700;
+margin-right: 6px;
+}
+.chat-sender-name.system {
+color: #3498db;
+}
+.chat-sender-name.user {
+color: #2ecc71;
+}
+.chat-sender-name.remote {
+color: #e67e22;
+}
+.chat-message-text {
+color: rgba(255, 255, 255, 0.9);
+}
+.chat-input-bar {
+padding: 12px 16px;
+background: rgba(18, 22, 26, 0.9);
+border-top: 1px solid rgba(255, 255, 255, 0.08);
+display: flex;
+align-items: center;
+gap: 8px;
+}
+.chat-text-input {
+flex: 1;
+height: 36px;
+background: rgba(0, 0, 0, 0.35);
+border: 1px solid rgba(255, 255, 255, 0.12);
+border-radius: 8px;
+padding: 0 12px;
+color: #ffffff;
+font-size: 13px;
+outline: none;
+transition: border-color 0.2s;
+touch-action: auto;
+}
+.chat-text-input:focus {
+border-color: #00a2ff;
+}
+.chat-send-btn {
+height: 36px;
+padding: 0 14px;
+background: #00a2ff;
+border: none;
+border-radius: 8px;
+color: #ffffff;
+font-size: 13px;
+font-weight: 600;
+cursor: pointer;
+transition: background 0.2s, transform 0.1s;
+}
+.chat-send-btn:hover {
+background: #008be6;
+}
+.chat-send-btn:active {
+transform: scale(0.95);
+}
+/* Scrollbar for chat */
+.chat-messages-container::-webkit-scrollbar {
+width: 5px;
+}
+.chat-messages-container::-webkit-scrollbar-track {
+background: transparent;
+}
+.chat-messages-container::-webkit-scrollbar-thumb {
+background: rgba(255, 255, 255, 0.2);
+border-radius: 3px;
+}
+/* --- EXACT ROBLOX IN-GAME MENU MATCHING IMAGE --- */
+#game-menu-overlay {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+background: rgba(0, 0, 0, 0);
+backdrop-filter: blur(0px);
+-webkit-backdrop-filter: blur(0px);
+z-index: 100;
+display: flex;
+align-items: center;
+justify-content: center;
+pointer-events: none;
+transition: background 0.35s cubic-bezier(0.16, 1, 0.3, 1), backdrop-filter 0.35s ease, -webkit-backdrop-filter 0.35s ease;
+}
+#game-menu-overlay.active {
+background: rgba(0, 0, 0, 0.55);
+backdrop-filter: blur(6px);
+-webkit-backdrop-filter: blur(6px);
+pointer-events: auto;
+}
+.menu-modal-window {
+width: 720px;
+height: 520px;
+background: rgba(36, 41, 46, 0.85);
+backdrop-filter: blur(20px);
+-webkit-backdrop-filter: blur(20px);
+border-radius: 12px;
+box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+display: flex;
+flex-direction: column;
+overflow: hidden;
+opacity: 0;
+transform: translateY(30px) scale(0.97);
+transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+border: 1px solid rgba(255, 255, 255, 0.1);
+flex-shrink: 0;
+}
+#game-menu-overlay.active .menu-modal-window {
+opacity: 1;
+transform: translateY(0) scale(1);
+}
+/* Top Navigation Tabs Header */
+.menu-tabs-header {
+height: 60px;
+background: rgba(20, 24, 28, 0.9);
+display: flex;
+align-items: center;
+padding: 0 20px;
+gap: 28px;
+border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.menu-tab {
+display: flex;
+align-items: center;
+gap: 8px;
+height: 100%;
+font-size: 15px;
+font-weight: 600;
+color: rgba(255, 255, 255, 0.55);
+cursor: pointer;
+position: relative;
+background: none;
+border: none;
+outline: none;
+transition: color 0.2s;
+}
+.menu-tab svg {
+width: 20px;
+height: 20px;
+fill: currentColor;
+}
+.menu-tab:hover {
+color: rgba(255, 255, 255, 0.85);
+}
+.menu-tab.active {
+color: #ffffff;
+}
+.menu-tab.active::after {
+content: '';
+position: absolute;
+bottom: 0;
+left: 0;
+width: 100%;
+height: 3px;
+background: #00a2ff;
+border-radius: 3px 3px 0 0;
+}
+/* Content Area Body */
+.menu-tab-content {
+flex: 1;
+overflow-y: auto;
+padding: 16px 20px;
+display: flex;
+flex-direction: column;
+gap: 10px;
+}
+.menu-tab-pane {
+display: none;
+flex-direction: column;
+gap: 10px;
+}
+.menu-tab-pane.active {
+display: flex;
+}
+/* Invite Banner */
+.invite-friends-banner {
+background: rgba(50, 58, 66, 0.75);
+border-radius: 8px;
+padding: 12px 16px;
+display: flex;
+align-items: center;
+gap: 12px;
+font-size: 14px;
+font-weight: 500;
+color: #ffffff;
+cursor: pointer;
+margin-bottom: 6px;
+border: 1px solid rgba(255, 255, 255, 0.05);
+transition: background 0.2s;
+}
+.invite-friends-banner:hover {
+background: rgba(65, 75, 85, 0.85);
+}
+.invite-friends-banner svg {
+width: 18px;
+height: 18px;
+fill: #ffffff;
+}
+/* Player Row Style */
+.player-row-item {
+background: rgba(45, 52, 60, 0.65);
+border-radius: 8px;
+height: 52px;
+display: flex;
+align-items: center;
+padding: 0 16px;
+justify-content: space-between;
+border: 1px solid rgba(255, 255, 255, 0.04);
+margin-bottom: 6px;
+}
+.player-left-info {
+display: flex;
+align-items: center;
+gap: 12px;
+}
+.player-avatar-render {
+width: 36px;
+height: 36px;
+border-radius: 50%;
+background: #2ecc71;
+overflow: hidden;
+border: 1px solid rgba(255, 255, 255, 0.2);
+position: relative;
+flex-shrink: 0;
+}
+.player-avatar-render canvas {
+width: 100% !important;
+height: 100% !important;
+position: absolute;
+top: 0;
+left: 0;
+}
+.player-name-text {
+font-size: 14px;
+font-weight: 600;
+color: #ffffff;
+}
+.player-row-actions {
+display: flex;
+align-items: center;
+gap: 10px;
+}
+.action-text-btn {
+height: 36px;
+padding: 0 18px;
+background: rgba(55, 64, 75, 0.8);
+border: 1px solid rgba(255, 255, 255, 0.1);
+border-radius: 6px;
+font-size: 13px;
+font-weight: 600;
+color: #ffffff;
+cursor: pointer;
+transition: background 0.2s;
+}
+.action-text-btn:hover {
+background: rgba(75, 85, 98, 0.9);
+}
+/* Settings Pane Styles */
+.setting-row {
+background: rgba(45, 52, 60, 0.65);
+border-radius: 8px;
+height: 52px;
+display: flex;
+align-items: center;
+padding: 0 16px;
+justify-content: space-between;
+border: 1px solid rgba(255, 255, 255, 0.04);
+margin-bottom: 8px;
+}
+.setting-label {
+font-size: 14px;
+font-weight: 600;
+color: #ffffff;
+}
+.switch {
+position: relative;
+display: inline-block;
+width: 48px;
+height: 24px;
+}
+.switch input {
+opacity: 0;
+width: 0;
+height: 0;
+}
+.slider {
+position: absolute;
+cursor: pointer;
+top: 0; left: 0; right: 0; bottom: 0;
+background-color: rgba(255, 255, 255, 0.2);
+transition: .3s;
+border-radius: 24px;
+}
+.slider:before {
+position: absolute;
+content: "";
+height: 18px;
+width: 18px;
+left: 3px;
+bottom: 3px;
+background-color: white;
+transition: .3s;
+border-radius: 50%;
+}
+input:checked + .slider {
+background-color: #00a2ff;
+}
+input:checked + .slider:before {
+transform: translateX(24px);
+}
+.pane-placeholder {
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+height: 250px;
+color: rgba(255, 255, 255, 0.5);
+font-size: 15px;
+font-weight: 500;
+gap: 10px;
+}
+/* Bottom Action Toolbar */
+.menu-footer-toolbar {
+height: 76px;
+background: rgba(20, 24, 28, 0.95);
+display: flex;
+align-items: center;
+justify-content: space-between;
+padding: 0 20px;
+border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.footer-btn-group {
+display: flex;
+align-items: center;
+gap: 12px;
+}
+.footer-action-card {
+height: 44px;
+background: rgba(50, 58, 66, 0.85);
+border: 1px solid rgba(255, 255, 255, 0.12);
+border-radius: 8px;
+display: flex;
+align-items: center;
+padding: 0 14px;
+gap: 12px;
+cursor: pointer;
+transition: background 0.2s;
+}
+.footer-action-card:hover {
+background: rgba(65, 75, 85, 0.95);
+}
+.key-badge {
+width: 26px;
+height: 26px;
+background: rgba(20, 24, 28, 0.9);
+border: 1px solid rgba(255, 255, 255, 0.25);
+border-radius: 5px;
+display: flex;
+align-items: center;
+justify-content: center;
+font-size: 12px;
+font-weight: 700;
+color: #ffffff;
+box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+.footer-btn-label {
+font-size: 14px;
+font-weight: 600;
+color: #ffffff;
+}
+/* Mobile Controls Layout */
+.mobile-controls-layer {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+pointer-events: none;
+display: flex;
+justify-content: space-between;
+align-items: flex-end;
+padding: 20px;
+z-index: 5;
+}
+#roblox-joystick-base, #roblox-jump-btn {
+width: 72px;
+height: 72px;
+background: rgba(0, 0, 0, 0.25);
+border: 2px solid rgba(255, 255, 255, 0.2);
+border-radius: 50%;
+backdrop-filter: blur(4px);
+-webkit-backdrop-filter: blur(4px);
+box-shadow: inset 0 0 10px rgba(0,0,0,0.3), 0 4px 15px rgba(0, 0, 0, 0.3);
+pointer-events: auto;
+}
+#roblox-joystick-base {
+position: relative;
+display: block;
+}
+#roblox-joystick-stick {
+width: 32px;
+height: 32px;
+background: rgba(255, 255, 255, 0.45);
+border: 2px solid rgba(255, 255, 255, 0.65);
+border-radius: 50%;
+position: absolute;
+top: 18px;
+left: 18px;
+transform: translate(0, 0);
+box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+}
+#roblox-jump-btn {
+display: flex;
+align-items: center;
+justify-content: center;
+cursor: pointer;
+transition: background 0.1s, transform 0.1s;
+}
+#roblox-jump-btn:active {
+background: rgba(255, 255, 255, 0.4);
+transform: scale(0.92);
+}
+#roblox-jump-btn svg {
+width: 26px;
+height: 26px;
+fill: #ffffff;
+filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+}
+.hint {
+position: absolute;
+bottom: 24px;
+left: 50%;
+transform: translateX(-50%);
+font-size: 13px;
+font-weight: 500;
+color: rgba(255,255,255,0.85);
+background: rgba(0, 0, 0, 0.6);
+padding: 8px 16px;
+border-radius: 20px;
+backdrop-filter: blur(6px);
+pointer-events: none;
+border: 1px solid rgba(255,255,255,0.1);
+box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+transition: opacity 0.5s ease;
+text-align: center;
+z-index: 8;
+}
+@media (max-width: 900px) {
+.hint { bottom: 100px; font-size: 11px; }
+#chat-overlay {
+width: 280px;
+height: 300px;
+}
+.menu-modal-window {
+width: 480px;
+height: 360px;
+}
+.menu-tabs-header {
+height: 44px;
+padding: 0 12px;
+gap: 16px;
+}
+.menu-tab {
+font-size: 12px;
+gap: 6px;
+}
+.menu-tab svg {
+width: 16px;
+height: 16px;
+}
+.menu-footer-toolbar {
+height: 56px;
+padding: 0 12px;
+}
+.footer-action-card {
+height: 34px;
+padding: 0 10px;
+gap: 8px;
+}
+.key-badge {
+width: 20px;
+height: 20px;
+font-size: 10px;
+}
+.footer-btn-label {
+font-size: 11px;
+}
+.player-row-item {
+height: 40px;
+padding: 0 10px;
+}
+.player-avatar-render {
+width: 28px;
+height: 28px;
+}
+.player-name-text {
+font-size: 12px;
+}
+.action-text-btn {
+height: 28px;
+padding: 0 10px;
+font-size: 11px;
+}
+}
+@media (max-width: 500px) {
+#chat-overlay {
+width: calc(100vw - 32px);
+height: 280px;
+}
+.menu-modal-window {
+width: 90vw;
+max-width: 380px;
+height: 320px;
+}
+}
+</style>
+<!-- Three.js CDN -->
+<script src="[https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js](https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js)"></script>
+<!-- Supabase JS SDK v2 CDN -->
+<script src="[https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2](https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2)"></script>
+</head>
+<body>
+<div id="webgl-container"></div>
+<!-- Auth / Username Prompt Overlay -->
+<div id="auth-overlay">
+<div class="auth-modal">
+<h2>Join CloudFurm Game</h2>
+<p>Enter your player username to connect to Supabase multiplayer and chat.</p>
+<input type="text" id="auth-username-input" class="auth-input" placeholder="Your Username (e.g. Player123)" maxlength="24" autocomplete="off">
+<div class="auth-error" id="auth-error-msg"></div>
+<button id="auth-join-btn" class="auth-btn">Play Now</button>
+</div>
+</div>
+<!-- Roblox Top Bar UI -->
+<div class="roblox-topbar">
+<div class="topbar-left">
+<button class="roblox-logo-btn" id="menu-btn" title="Menu">
+<svg viewBox="0 0 24 24">
+<path fill="#ffffff" d="M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z" />
+</svg>
+</button>
+<!-- Custom Chat Button replacing empty capsule -->
+<button class="roblox-chat-btn" id="chat-toggle-btn" title="Chat">
+<svg viewBox="0 0 24 24">
+<path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/>
+<circle cx="8" cy="10" r="1.5"/>
+<circle cx="12" cy="10" r="1.5"/>
+<circle cx="16" cy="10" r="1.5"/>
+</svg>
+<div class="chat-badge" id="chat-badge"></div>
+</button>
+</div>
+</div>
+<!-- Modern Chat Overlay -->
+<div id="chat-overlay">
+<div class="chat-header">
+<span>Chat (Global)</span>
+<button class="chat-close-btn" id="chat-close-btn" title="Close Chat">
+<svg viewBox="0 0 24 24">
+<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+</svg>
+</button>
+</div>
+<div class="chat-messages-container" id="chat-messages">
+<div class="chat-message-item">
+<span class="chat-sender-name system">[System]:</span>
+<span class="chat-message-text">Welcome to CloudFurm! Press / to chat or click the chat icon.</span>
+</div>
+</div>
+<div class="chat-input-bar">
+<input type="text" class="chat-text-input" id="chat-input" placeholder="Say something to everyone... (max 200 chars)" maxlength="200" autocomplete="off">
+<button class="chat-send-btn" id="chat-send-btn">Send</button>
+</div>
+</div>
+<!-- In-Game Menu Modal Overlay -->
+<div id="game-menu-overlay">
+<div class="menu-modal-window">
+<div class="menu-tabs-header">
+<button class="menu-tab active" data-tab="players">
+<svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+Players
+</button>
+<button class="menu-tab" data-tab="settings">
+<svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+Settings
+</button>
+<button class="menu-tab" data-tab="report">
+<svg viewBox="0 0 24 24"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6z"/></svg>
+Report
+</button>
+<button class="menu-tab" data-tab="help">
+<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 16h-2v-2h2v2zm1.07-7.75l-.9.92C12.45 11.9 12 12.5 12 14h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H7c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.03-.42 1.98-1.07 2.75z"/></svg>
+Help
+</button>
+<button class="menu-tab" data-tab="record">
+<svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zm2 2v8h12V8zm6 2a3 3 0 100 6 3 3 0 000-6z"/></svg>
+Record
+</button>
+</div>
+<div class="menu-tab-content">
+<div class="menu-tab-pane active" id="pane-players">
+<div class="invite-friends-banner">
+<svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+Invite friends to play
+</div>
+<!-- Dynamic player list container -->
+<div id="player-list-container">
+<div class="player-row-item">
+<div class="player-left-info">
+<div class="player-avatar-render" id="pfp-container"></div>
+<div class="player-name-text" id="local-player-name-display">Loading... (You)</div>
+</div>
+<div class="player-row-actions">
+<button class="action-text-btn" style="opacity: 0.6; cursor: default;">Local</button>
+</div>
+</div>
+</div>
+</div>
+<div class="menu-tab-pane" id="pane-settings">
+<div class="setting-row">
+<span class="setting-label">Enable Mobile Joystick</span>
+<label class="switch">
+<input type="checkbox" id="setting-joystick" checked>
+<span class="slider"></span>
+</label>
+</div>
+<div class="setting-row">
+<span class="setting-label">Enable Jump Button</span>
+<label class="switch">
+<input type="checkbox" id="setting-jump" checked>
+<span class="slider"></span>
+</label>
+</div>
+<div class="setting-row">
+<span class="setting-label">Lock Camera Zoom</span>
+<label class="switch">
+<input type="checkbox" id="setting-lockzoom" checked>
+<span class="slider"></span>
+</label>
+</div>
+</div>
+<div class="menu-tab-pane" id="pane-report">
+<div class="pane-placeholder">Player Reporting Menu</div>
+</div>
+<div class="menu-tab-pane" id="pane-help">
+<div class="pane-placeholder">Controls & Help Guide</div>
+</div>
+<div class="menu-tab-pane" id="pane-record">
+<div class="pane-placeholder">Video & Screenshot Recording Tools</div>
+</div>
+</div>
+<div class="menu-footer-toolbar">
+<div class="footer-action-card" id="modal-reset-btn" title="Reset Character">
+<div class="key-badge">R</div>
+<div class="footer-btn-label">Reset Character</div>
+</div>
+<div class="footer-btn-group">
+<div class="footer-action-card" id="modal-leave-btn" title="Leave Game">
+<div class="key-badge">L</div>
+<div class="footer-btn-label">Leave Game</div>
+</div>
+<div class="footer-action-card" id="modal-resume-btn" title="Resume Game">
+<div class="key-badge">ESC</div>
+<div class="footer-btn-label">Resume Game</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Instructions Hint -->
+<div class="hint" id="interaction-hint">Use WASD / Joystick to Move • Drag to Pan Camera • Space / Jump Button to Jump</div>
+<!-- Mobile Virtual Controls -->
+<div class="mobile-controls-layer" id="mobile-controls-layer">
+<div id="roblox-joystick-base">
+<div id="roblox-joystick-stick"></div>
+</div>
+<button id="roblox-jump-btn" title="Jump">
+<svg viewBox="0 0 24 24">
+<path d="M12 2L4 10h5v12h6V10h5L12 2Z"/>
+</svg>
+</button>
+</div>
+<script>
+// --- SUPABASE INITIALIZATION & MULTIPLAYER SETUP ---
+const SUPABASE_URL = "https://phtfnqndykekkabmtbvd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_U6oDHdrKMDjlxmy3lIdSPA_wAcOyFvT";
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let localUsername = "Player_" + Math.floor(Math.random() * 9000 + 1000);
+let supabaseChannel = null;
+const remotePlayers = new Map(); // id -> { group, targetPos, targetRot }
+// Auth Overlay Logic
+const authOverlay = document.getElementById('auth-overlay');
+const authUsernameInput = document.getElementById('auth-username-input');
+const authJoinBtn = document.getElementById('auth-join-btn');
+const authErrorMsg = document.getElementById('auth-error-msg');
+const localPlayerNameDisplay = document.getElementById('local-player-name-display');
+authUsernameInput.value = localUsername;
+async function initSupabaseGame(username) {
+localUsername = username.trim() || localUsername;
+localPlayerNameDisplay.textContent = localUsername + " (You)";
+authOverlay.style.display = 'none';
+// Fetch or upsert profile in public.profiles table
+try {
+// Check if profile exists anonymously or by name
+const { data: existingProfiles } = await supabaseClient
+.from('profiles')
+.select('*')
+.eq('username', localUsername)
+.limit(1);
+if (!existingProfiles || existingProfiles.length === 0) {
+await supabaseClient.from('profiles').insert([{ username: localUsername }]);
+}
+} catch (err) {
+console.warn("Profile table notice:", err);
+}
+// Load existing chat messages
+loadExistingChatMessages();
+// Setup Realtime Channel (Broadcast & Presence)
+supabaseChannel = supabaseClient.channel('cloudfurm-game-room', {
+config: {
+presence: { key: localUsername },
+broadcast: { self: false }
+}
+});
+supabaseChannel
+.on('broadcast', { event: 'player_state' }, payload => {
+handleRemotePlayerState(payload.payload);
+})
+.on('presence', { event: 'sync' }, () => {
+updatePlayerListUI();
+})
+.on('presence', { event: 'leave' }, ({ key }) => {
+removeRemotePlayer(key);
+})
+.subscribe(async (status) => {
+if (status === 'SUBSCRIBED') {
+await supabaseChannel.track({
+username: localUsername,
+online_at: new Date().toISOString()
+});
+}
+});
+// Subscribe to real-time chat insertions
+supabaseClient
+.channel('public:chat_messages')
+.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, payload => {
+const msg = payload.new;
+// Avoid duplicating our own messages if already appended
+if (msg.username !== localUsername) {
+appendMessage(msg.username || 'Unknown', msg.message || msg.text || '', 'remote');
+}
+})
+.subscribe();
+}
+authJoinBtn.addEventListener('click', () => {
+const val = authUsernameInput.value.trim();
+if (val.length < 2) {
+authErrorMsg.textContent = "Username must be at least 2 characters.";
+return;
+}
+initSupabaseGame(val);
+});
+authUsernameInput.addEventListener('keydown', (e) => {
+if (e.key === 'Enter') {
+authJoinBtn.click();
+}
+});
+// --- 1. Scene Setup ---
+const container = document.getElementById('webgl-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdce5ed);
+scene.fog = new THREE.FogExp2(0xdce5ed, 0.015);
+// --- 2. Camera Setup ---
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+let cameraTargetSpherical = { radius: 11, theta: Math.PI / 4, phi: Math.PI / 3.4 };
+let cameraCurrentSpherical = { ...cameraTargetSpherical };
+function updateCameraPosition(avatarPosition) {
+cameraCurrentSpherical.radius += (cameraTargetSpherical.radius - cameraCurrentSpherical.radius) * 0.15;
+cameraCurrentSpherical.theta += (cameraTargetSpherical.theta - cameraCurrentSpherical.theta) * 0.15;
+cameraCurrentSpherical.phi += (cameraTargetSpherical.phi - cameraCurrentSpherical.phi) * 0.15;
+cameraCurrentSpherical.phi = Math.max(0.1, Math.min(Math.PI / 2 - 0.05, cameraCurrentSpherical.phi));
+const lookAtCenter = avatarPosition.clone().add(new THREE.Vector3(0, 1.8, 0));
+const x = lookAtCenter.x + cameraCurrentSpherical.radius * Math.sin(cameraCurrentSpherical.phi) * Math.sin(cameraCurrentSpherical.theta);
+const y = lookAtCenter.y + cameraCurrentSpherical.radius * Math.cos(cameraCurrentSpherical.phi);
+const z = lookAtCenter.z + cameraCurrentSpherical.radius * Math.sin(cameraCurrentSpherical.phi) * Math.cos(cameraCurrentSpherical.theta);
+camera.position.set(x, y, z);
+camera.lookAt(lookAtCenter);
+}
+// --- 3. Renderer ---
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+container.appendChild(renderer.domElement);
+// --- 4. Lighting ---
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+scene.add(ambientLight);
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 0.5);
+hemiLight.position.set(0, 20, 0);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+dirLight.position.set(8, 16, 10);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 2048;
+dirLight.shadow.mapSize.height = 2048;
+dirLight.shadow.camera.near = 0.5;
+dirLight.shadow.camera.far = 40;
+const d = 12;
+dirLight.shadow.camera.left = -d;
+dirLight.shadow.camera.right = d;
+dirLight.shadow.camera.top = d;
+dirLight.shadow.camera.bottom = -d;
+dirLight.shadow.bias = -0.0005;
+scene.add(dirLight);
+// --- Environment ---
+const baseplateSize = 80;
+const baseplateGeo = new THREE.BoxGeometry(baseplateSize, 1, baseplateSize);
+const baseplateMat = new THREE.MeshStandardMaterial({
+color: 0xa3a3a3,
+roughness: 0.85,
+metalness: 0.05
+});
+const baseplate = new THREE.Mesh(baseplateGeo, baseplateMat);
+baseplate.position.y = -0.5;
+baseplate.receiveShadow = true;
+scene.add(baseplate);
+const gridHelper = new THREE.GridHelper(baseplateSize, baseplateSize, 0x666666, 0x888888);
+gridHelper.position.y = 0.001;
+scene.add(gridHelper);
+function createContactShadowTexture() {
+const canvas = document.createElement('canvas');
+canvas.width = 128;
+canvas.height = 128;
+const ctx = canvas.getContext('2d');
+const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+gradient.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
+gradient.addColorStop(0.4, 'rgba(0, 0, 0, 0.3)');
+gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+ctx.fillStyle = gradient;
+ctx.fillRect(0, 0, 128, 128);
+return new THREE.CanvasTexture(canvas);
+}
+const shadowGeo = new THREE.PlaneGeometry(1.8, 1.8);
+const shadowMat = new THREE.MeshBasicMaterial({
+map: createContactShadowTexture(),
+transparent: true,
+depthWrite: false
+});
+const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
+contactShadow.rotation.x = -Math.PI / 2;
+contactShadow.position.y = 0.002;
+scene.add(contactShadow);
+// --- Avatar Construction ---
+function createBeveledBoxGeometry(width, height, depth, radius, smoothness) {
+const shape = new THREE.Shape();
+const rad = Math.min(radius, width / 2, height / 2);
+shape.absarc(width / 2 - rad, height / 2 - rad, rad, Math.PI / 2, 0, true);
+shape.absarc(width / 2 - rad, -height / 2 + rad, rad, 0, -Math.PI / 2, true);
+shape.absarc(-width / 2 + rad, -height / 2 + rad, rad, -Math.PI / 2, -Math.PI, true);
+shape.absarc(-width / 2 + rad, height / 2 - rad, rad, -Math.PI, -Math.PI * 3 / 2, true);
+const extrudeSettings = {
+steps: 1,
+depth: depth - rad * 2,
+bevelEnabled: true,
+bevelThickness: rad,
+bevelSize: rad,
+bevelSegments: smoothness
+};
+const geom = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+geom.center();
+return geom;
+}
+const bodyMaterial = new THREE.MeshStandardMaterial({
+color: 0xdfdfdf,
+roughness: 0.65,
+metalness: 0.05
+});
+const torsoMaterial = new THREE.MeshStandardMaterial({
+color: 0x999b9e,
+roughness: 0.6,
+metalness: 0.05
+});
+function createFaceTexture() {
+const canvas = document.createElement('canvas');
+canvas.width = 512;
+canvas.height = 512;
+const ctx = canvas.getContext('2d');
+ctx.clearRect(0, 0, 512, 512);
+ctx.fillStyle = '#111111';
+ctx.beginPath();
+ctx.arc(175, 200, 22, 0, Math.PI * 2);
+ctx.fill();
+ctx.beginPath();
+ctx.arc(337, 200, 22, 0, Math.PI * 2);
+ctx.fill();
+ctx.lineWidth = 20;
+ctx.lineCap = 'round';
+ctx.strokeStyle = '#111111';
+ctx.beginPath();
+ctx.arc(256, 260, 95, 0.15 * Math.PI, 0.85 * Math.PI, false);
+ctx.stroke();
+const texture = new THREE.CanvasTexture(canvas);
+texture.encoding = THREE.sRGBEncoding;
+return texture;
+}
+const headMaterial = [
+bodyMaterial, bodyMaterial, bodyMaterial, bodyMaterial,
+new THREE.MeshStandardMaterial({ color: 0xdfdfdf, roughness: 0.65, metalness: 0.05, map: createFaceTexture() }),
+bodyMaterial
+];
+let avatar = new THREE.Group();
+scene.add(avatar);
+let torso, headGroup, leftArmGroup, rightArmGroup, leftLegGroup, rightLegGroup;
+function buildAvatarParts(targetGroup) {
+const containerGroup = targetGroup || avatar;
+const headGeo = createBeveledBoxGeometry(1.0, 1.0, 0.8, 0.12, 3);
+const torsoGeo = createBeveledBoxGeometry(1.6, 1.6, 0.8, 0.1, 3);
+const armGeo = createBeveledBoxGeometry(0.65, 1.6, 0.65, 0.1, 3);
+const legGeo = createBeveledBoxGeometry(0.75, 1.6, 0.75, 0.1, 3);
+const tMesh = new THREE.Mesh(torsoGeo, torsoMaterial);
+tMesh.position.y = 2.6;
+tMesh.castShadow = true;
+tMesh.receiveShadow = true;
+containerGroup.add(tMesh);
+const hGroup = new THREE.Group();
+hGroup.position.set(0, 3.5, 0);
+const hMesh = new THREE.Mesh(headGeo, headMaterial);
+hMesh.position.y = 0.5;
+hMesh.castShadow = true;
+hMesh.receiveShadow = true;
+hGroup.add(hMesh);
+containerGroup.add(hGroup);
+const laGroup = new THREE.Group();
+laGroup.position.set(-1.15, 3.25, 0);
+const laMesh = new THREE.Mesh(armGeo, bodyMaterial);
+laMesh.position.y = -0.8;
+laMesh.castShadow = true;
+laMesh.receiveShadow = true;
+laGroup.add(laMesh);
+containerGroup.add(laGroup);
+const raGroup = new THREE.Group();
+raGroup.position.set(1.15, 3.25, 0);
+const raMesh = new THREE.Mesh(armGeo, bodyMaterial);
+raMesh.position.y = -0.8;
+raMesh.castShadow = true;
+raMesh.receiveShadow = true;
+raGroup.add(raMesh);
+containerGroup.add(raGroup);
+const llGroup = new THREE.Group();
+llGroup.position.set(-0.4, 1.8, 0);
+const llMesh = new THREE.Mesh(legGeo, bodyMaterial);
+llMesh.position.y = -0.8;
+llMesh.castShadow = true;
+llMesh.receiveShadow = true;
+llGroup.add(llMesh);
+containerGroup.add(llGroup);
+const rlGroup = new THREE.Group();
+rlGroup.position.set(0.4, 1.8, 0);
+const rlMesh = new THREE.Mesh(legGeo, bodyMaterial);
+rlMesh.position.y = -0.8;
+rlMesh.castShadow = true;
+rlMesh.receiveShadow = true;
+rlGroup.add(rlMesh);
+containerGroup.add(rlGroup);
+if (!targetGroup) {
+torso = tMesh;
+headGroup = hGroup;
+leftArmGroup = laGroup;
+rightArmGroup = raGroup;
+leftLegGroup = llGroup;
+rightLegGroup = rlGroup;
+}
+}
+buildAvatarParts();
+let isDead = false;
+let deathPieces = [];
+function triggerRespawn() {
+if (isDead) return;
+isDead = true;
+const parts = [torso, headGroup, leftArmGroup, rightArmGroup, leftLegGroup, rightLegGroup];
+const worldPos = new THREE.Vector3();
+parts.forEach(part => {
+if (!part) return;
+part.getWorldPosition(worldPos);
+avatar.remove(part);
+part.position.copy(worldPos);
+scene.add(part);
+const velocity = new THREE.Vector3(
+(Math.random() - 0.5) * 6,
+Math.random() * 6 + 3,
+(Math.random() - 0.5) * 6
+);
+const rotSpeed = new THREE.Vector3(
+(Math.random() - 0.5) * 10,
+(Math.random() - 0.5) * 10,
+(Math.random() - 0.5) * 10
+);
+deathPieces.push({ mesh: part, velocity, rotSpeed });
+});
+scene.remove(avatar);
+contactShadow.visible = false;
+setTimeout(() => {
+deathPieces.forEach(p => scene.remove(p.mesh));
+deathPieces = [];
+avatar = new THREE.Group();
+scene.add(avatar);
+buildAvatarParts();
+avatar.position.set(0, 0, 0);
+avatarVelocityY = 0;
+isJumping = false;
+isDead = false;
+contactShadow.visible = true;
+}, 2500);
+}
+// --- Multiplayer Remote Players Handling ---
+function handleRemotePlayerState(state) {
+if (!state || state.username === localUsername) return;
+let remote = remotePlayers.get(state.username);
+if (!remote) {
+const group = new THREE.Group();
+buildAvatarParts(group);
+scene.add(group);
+remote = { group, pos: new THREE.Vector3(state.x, state.y, state.z), rot: state.rot || 0 };
+remotePlayers.set(state.username, remote);
+}
+remote.pos.set(state.x, state.y, state.z);
+remote.rot = state.rot || 0;
+}
+function removeRemotePlayer(username) {
+const remote = remotePlayers.get(username);
+if (remote) {
+scene.remove(remote.group);
+remotePlayers.delete(username);
+updatePlayerListUI();
+}
+}
+function updatePlayerListUI() {
+const containerEl = document.getElementById('player-list-container');
+if (!containerEl) return;
+let html = <div class="player-row-item"> <div class="player-left-info"> <div class="player-avatar-render" id="pfp-container"></div> <div class="player-name-text">${localUsername} (You)</div> </div> <div class="player-row-actions"> <button class="action-text-btn" style="opacity: 0.6; cursor: default;">Local</button> </div> </div>;
+remotePlayers.forEach((_, uname) => {
+html += <div class="player-row-item"> <div class="player-left-info"> <div class="player-avatar-render" style="background: #e67e22;"></div> <div class="player-name-text">${uname}</div> </div> <div class="player-row-actions"> <button class="action-text-btn" style="opacity: 0.8;">Remote</button> </div> </div>;
+});
+containerEl.innerHTML = html;
+// re-attach pfp renderer
+if (pfpContainer && pfpRenderer) {
+const newPfp = document.getElementById('pfp-container');
+if (newPfp) newPfp.appendChild(pfpRenderer.domElement);
+}
+}
+// --- Chat Bot Logic & UI Wiring ---
+const chatOverlay = document.getElementById('chat-overlay');
+const chatToggleBtn = document.getElementById('chat-toggle-btn');
+const chatCloseBtn = document.getElementById('chat-close-btn');
+const chatInput = document.getElementById('chat-input');
+const chatSendBtn = document.getElementById('chat-send-btn');
+const chatMessages = document.getElementById('chat-messages');
+const chatBadge = document.getElementById('chat-badge');
+let isChatOpen = false;
+function toggleChat(forceState) {
+isChatOpen = forceState !== undefined ? forceState : !isChatOpen;
+if (isChatOpen) {
+chatOverlay.classList.add('active');
+chatBadge.classList.remove('active');
+chatInput.focus();
+} else {
+chatOverlay.classList.remove('active');
+}
+}
+chatToggleBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+toggleChat();
+});
+chatCloseBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+toggleChat(false);
+});
+async function loadExistingChatMessages() {
+try {
+const { data, error } = await supabaseClient
+.from('chat_messages')
+.select('*')
+.order('created_at', { ascending: true })
+.limit(50);
+if (data && !error) {
+chatMessages.innerHTML = '';
+data.forEach(msg => {
+const type = msg.username === localUsername ? 'user' : 'remote';
+appendMessage(msg.username || 'Unknown', msg.message || msg.text || '', type, false);
+});
+}
+} catch (err) {
+console.warn("Could not load chat history:", err);
+}
+}
+async function sendChatMessage() {
+const text = chatInput.value.trim();
+if (!text) return;
+if (text.length > 200) {
+alert("Message exceeds 200 character limit.");
+return;
+}
+chatInput.value = '';
+// Save to Supabase public.chat_messages
+try {
+await supabaseClient.from('chat_messages').insert([
+{ username: localUsername, message: text }
+]);
+} catch (err) {
+console.warn("Error sending chat message:", err);
+}
+// Append locally
+appendMessage(localUsername, text, 'user');
+}
+function appendMessage(sender, text, type, shouldNotify = true) {
+const item = document.createElement('div');
+item.className = 'chat-message-item';
+const nameSpan = document.createElement('span');
+nameSpan.className = chat-sender-name ${type};
+nameSpan.textContent = sender + ':';
+const textSpan = document.createElement('span');
+textSpan.className = 'chat-message-text';
+textSpan.textContent = text;
+item.appendChild(nameSpan);
+item.appendChild(textSpan);
+chatMessages.appendChild(item);
+chatMessages.scrollTop = chatMessages.scrollHeight;
+if (!isChatOpen && shouldNotify) {
+chatBadge.classList.add('active');
+}
+}
+chatSendBtn.addEventListener('click', sendChatMessage);
+chatInput.addEventListener('keydown', (e) => {
+if (e.key === 'Enter') {
+sendChatMessage();
+}
+e.stopPropagation();
+});
+// --- Controls & Physics ---
+const keys = { w: false, a: false, s: false, d: false };
+let avatarVelocityY = 0;
+let isJumping = false;
+let animationTime = 0;
+let avatarRotationY = 0;
+let settingLockZoom = true;
+let settingJoystickEnabled = true;
+let settingJumpEnabled = true;
+window.addEventListener('keydown', (e) => {
+if (document.activeElement === chatInput || document.activeElement === authUsernameInput) return;
+if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.w = true;
+if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.s = true;
+if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.a = true;
+if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.d = true;
+if (e.code === 'Slash') {
+e.preventDefault();
+toggleChat(true);
+return;
+}
+if (e.code === 'Space') {
+if (!isJumping && !isDead) {
+avatarVelocityY = 9.5;
+isJumping = true;
+}
+}
+if (e.code === 'KeyR') {
+triggerRespawn();
+}
+if (e.code === 'KeyL') {
+window.location.href = 'https://CloudFurm.com/Play';
+}
+if (e.code === 'Escape') {
+const overlay = document.getElementById('game-menu-overlay');
+overlay.classList.toggle('active');
+if (overlay.classList.contains('active')) {
+pfpRenderer.render(pfpScene, pfpCamera);
+updatePlayerListUI();
+}
+}
+});
+window.addEventListener('keyup', (e) => {
+if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.w = false;
+if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.s = false;
+if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.a = false;
+if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.d = false;
+});
+// --- Mobile Joystick Setup ---
+const joystickBase = document.getElementById('roblox-joystick-base');
+const joystickStick = document.getElementById('roblox-joystick-stick');
+let activeJoystickTouchId = null;
+let joystickCenter = { x: 0, y: 0 };
+let joystickVector = { x: 0, y: 0 };
+joystickBase.addEventListener('touchstart', (e) => {
+if (!settingJoystickEnabled) return;
+const touch = e.changedTouches[0];
+activeJoystickTouchId = touch.identifier;
+const rect = joystickBase.getBoundingClientRect();
+joystickCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+updateJoystick(touch.clientX, touch.clientY);
+});
+window.addEventListener('touchmove', (e) => {
+for (let i = 0; i < e.changedTouches.length; i++) {
+const touch = e.changedTouches[i];
+if (touch.identifier === activeJoystickTouchId) {
+updateJoystick(touch.clientX, touch.clientY);
+}
+}
+}, { passive: true });
+window.addEventListener('touchend', (e) => {
+for (let i = 0; i < e.changedTouches.length; i++) {
+if (e.changedTouches[i].identifier === activeJoystickTouchId) {
+activeJoystickTouchId = null;
+joystickVector = { x: 0, y: 0 };
+joystickStick.style.transform = translate(0px, 0px);
+}
+}
+});
+function updateJoystick(clientX, clientY) {
+const maxDist = 20;
+let dx = clientX - joystickCenter.x;
+let dy = clientY - joystickCenter.y;
+const dist = Math.hypot(dx, dy);
+if (dist > maxDist) {
+dx = (dx / dist) * maxDist;
+dy = (dy / dist) * maxDist;
+}
+joystickStick.style.transform = translate(${dx}px, ${dy}px);
+joystickVector.x = dx / maxDist;
+joystickVector.y = dy / maxDist;
+}
+document.getElementById('roblox-jump-btn').addEventListener('touchstart', () => {
+if (!settingJumpEnabled) return;
+if (!isJumping && !isDead) {
+avatarVelocityY = 9.5;
+isJumping = true;
+}
+});
+// --- Camera Orbit ---
+let isDragging = false;
+let activeCameraTouchId = null;
+let previousPointerPosition = { x: 0, y: 0 };
+container.addEventListener('mousedown', (e) => {
+isDragging = true;
+previousPointerPosition = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mousemove', (e) => {
+if (!isDragging) return;
+const deltaX = e.clientX - previousPointerPosition.x;
+const deltaY = e.clientY - previousPointerPosition.y;
+cameraTargetSpherical.theta -= deltaX * 0.007;
+cameraTargetSpherical.phi -= deltaY * 0.007;
+previousPointerPosition = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mouseup', () => { isDragging = false; });
+container.addEventListener('touchstart', (e) => {
+for (let i = 0; i < e.changedTouches.length; i++) {
+const touch = e.changedTouches[i];
+if (activeCameraTouchId === null && touch.target !== joystickBase && !joystickBase.contains(touch.target) && touch.target !== document.getElementById('roblox-jump-btn') && !chatOverlay.contains(touch.target)) {
+activeCameraTouchId = touch.identifier;
+previousPointerPosition = { x: touch.clientX, y: touch.clientY };
+}
+}
+}, { passive: true });
+window.addEventListener('touchmove', (e) => {
+for (let i = 0; i < e.changedTouches.length; i++) {
+const touch = e.changedTouches[i];
+if (touch.identifier === activeCameraTouchId) {
+const deltaX = touch.clientX - previousPointerPosition.x;
+const deltaY = touch.clientY - previousPointerPosition.y;
+cameraTargetSpherical.theta -= deltaX * 0.007;
+cameraTargetSpherical.phi -= deltaY * 0.007;
+previousPointerPosition = { x: touch.clientX, y: touch.clientY };
+}
+}
+}, { passive: true });
+window.addEventListener('touchend', (e) => {
+for (let i = 0; i < e.changedTouches.length; i++) {
+if (e.changedTouches[i].identifier === activeCameraTouchId) {
+activeCameraTouchId = null;
+}
+}
+});
+container.addEventListener('wheel', (e) => {
+if (settingLockZoom) return;
+cameraTargetSpherical.radius = Math.max(4, Math.min(22, cameraTargetSpherical.radius + e.deltaY * 0.005));
+}, { passive: true });
+const hintEl = document.getElementById('interaction-hint');
+function dismissHint() {
+if (hintEl) {
+hintEl.style.opacity = '0';
+setTimeout(() => hintEl.remove(), 500);
+}
+}
+container.addEventListener('mousedown', dismissHint, { once: true });
+container.addEventListener('touchstart', dismissHint, { once: true });
+// --- Menu Modal & PFP Render Setup ---
+const menuOverlay = document.getElementById('game-menu-overlay');
+const menuBtn = document.getElementById('menu-btn');
+const resumeBtn = document.getElementById('modal-resume-btn');
+const leaveBtn = document.getElementById('modal-leave-btn');
+const resetBtn = document.getElementById('modal-reset-btn');
+const pfpContainer = document.getElementById('pfp-container');
+const tabs = document.querySelectorAll('.menu-tab');
+const panes = document.querySelectorAll('.menu-tab-pane');
+tabs.forEach(tab => {
+tab.addEventListener('click', () => {
+tabs.forEach(t => t.classList.remove('active'));
+panes.forEach(p => p.classList.remove('active'));
+tab.classList.add('active');
+const targetPane = document.getElementById('pane-' + tab.getAttribute('data-tab'));
+if (targetPane) targetPane.classList.add('active');
+});
+});
+document.getElementById('setting-joystick').addEventListener('change', (e) => {
+settingJoystickEnabled = e.target.checked;
+document.getElementById('roblox-joystick-base').style.display = settingJoystickEnabled ? 'block' : 'none';
+});
+document.getElementById('setting-jump').addEventListener('change', (e) => {
+settingJumpEnabled = e.target.checked;
+document.getElementById('roblox-jump-btn').style.display = settingJumpEnabled ? 'flex' : 'none';
+});
+document.getElementById('setting-lockzoom').addEventListener('change', (e) => {
+settingLockZoom = e.target.checked;
+});
+const pfpRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+pfpRenderer.setSize(36, 36);
+pfpRenderer.setPixelRatio(window.devicePixelRatio);
+if (pfpContainer) pfpContainer.appendChild(pfpRenderer.domElement);
+const pfpScene = new THREE.Scene();
+const pfpCamera = new THREE.PerspectiveCamera(40, 1, 0.1, 50);
+pfpCamera.position.set(0, 3.4, 4.2);
+pfpCamera.lookAt(0, 3.2, 0);
+const pfpAmb = new THREE.AmbientLight(0xffffff, 0.95);
+pfpScene.add(pfpAmb);
+const pfpDir = new THREE.DirectionalLight(0xffffff, 1.2);
+pfpDir.position.set(2, 6, 3);
+pfpScene.add(pfpDir);
+const pfpAvatarGroup = new THREE.Group();
+const pfpTorsoGeo = createBeveledBoxGeometry(1.6, 1.6, 0.8, 0.1, 3);
+const pfpTorso = new THREE.Mesh(pfpTorsoGeo, torsoMaterial);
+pfpTorso.position.y = 2.6;
+pfpAvatarGroup.add(pfpTorso);
+const pfpHeadGeo = createBeveledBoxGeometry(1.0, 1.0, 0.8, 0.12, 3);
+const pfpHead = new THREE.Mesh(pfpHeadGeo, headMaterial);
+pfpHead.position.y = 4.0;
+pfpAvatarGroup.add(pfpHead);
+const pfpArmGeo = createBeveledBoxGeometry(0.65, 1.6, 0.65, 0.1, 3);
+const pfpLeftArm = new THREE.Mesh(pfpArmGeo, bodyMaterial);
+pfpLeftArm.position.set(-1.15, 2.45, 0);
+pfpAvatarGroup.add(pfpLeftArm);
+const pfpRightArm = new THREE.Mesh(pfpArmGeo, bodyMaterial);
+pfpRightArm.position.set(1.15, 2.45, 0);
+pfpAvatarGroup.add(pfpRightArm);
+pfpScene.add(pfpAvatarGroup);
+menuBtn.addEventListener('click', () => {
+menuOverlay.classList.add('active');
+pfpRenderer.render(pfpScene, pfpCamera);
+updatePlayerListUI();
+});
+resumeBtn.addEventListener('click', () => {
+menuOverlay.classList.remove('active');
+});
+leaveBtn.addEventListener('click', () => {
+window.location.href = 'https://CloudFurm.com/Play';
+});
+resetBtn.addEventListener('click', () => {
+menuOverlay.classList.remove('active');
+triggerRespawn();
+});
+// --- Main Game Loop ---
+const clock = new THREE.Clock();
+const moveSpeed = 7.5;
+const gravity = -28;
+let lastNetworkSync = 0;
+function animate() {
+requestAnimationFrame(animate);
+const dt = Math.min(clock.getDelta(), 0.1);
+if (isDead) {
+const groundY = -0.5;
+deathPieces.forEach(p => {
+p.velocity.y += gravity * dt;
+p.mesh.position.addScaledVector(p.velocity, dt);
+p.mesh.rotation.x += p.rotSpeed.x * dt;
+p.mesh.rotation.y += p.rotSpeed.y * dt;
+p.mesh.rotation.z += p.rotSpeed.z * dt;
+if (p.mesh.position.y <= groundY) {
+p.mesh.position.y = groundY;
+p.velocity.y = -p.velocity.y * 0.3;
+p.velocity.x *= 0.85;
+p.velocity.z *= 0.85;
+p.rotSpeed.multiplyScalar(0.8);
+}
+});
+} else {
+let inputX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + (settingJoystickEnabled ? joystickVector.x : 0);
+let inputZ = (keys.s ? 1 : 0) - (keys.w ? 1 : 0) + (settingJoystickEnabled ? joystickVector.y : 0);
+let isMoving = (inputX !== 0 || inputZ !== 0);
+if (isMoving) {
+const camHeading = cameraTargetSpherical.theta;
+const moveAngle = Math.atan2(inputX, inputZ) + camHeading;
+const vx = Math.sin(moveAngle) * moveSpeed * dt;
+const vz = Math.cos(moveAngle) * moveSpeed * dt;
+avatar.position.x += vx;
+avatar.position.z += vz;
+const limit = baseplateSize / 2 - 1.5;
+avatar.position.x = Math.max(-limit, Math.min(limit, avatar.position.x));
+avatar.position.z = Math.max(-limit, Math.min(limit, avatar.position.z));
+let targetRotationY = moveAngle;
+let diff = targetRotationY - avatarRotationY;
+while (diff < -Math.PI) diff += Math.PI * 2;
+while (diff > Math.PI) diff -= Math.PI * 2;
+avatarRotationY += diff * 18 * dt;
+avatar.rotation.y = avatarRotationY;
+}
+if (isJumping) {
+avatarVelocityY += gravity * dt;
+avatar.position.y += avatarVelocityY * dt;
+if (avatar.position.y <= 0) {
+avatar.position.y = 0;
+avatarVelocityY = 0;
+isJumping = false;
+}
+}
+// Broadcast state to Supabase Realtime (throttled ~50ms)
+const now = performance.now();
+if (supabaseChannel && now - lastNetworkSync > 50) {
+lastNetworkSync = now;
+supabaseChannel.send({
+type: 'broadcast',
+event: 'player_state',
+payload: {
+username: localUsername,
+x: avatar.position.x,
+y: avatar.position.y,
+z: avatar.position.z,
+rot: avatar.rotation.y
+}
+});
+}
+animationTime += dt;
+headGroup.rotation.set(0, 0, 0);
+torso.position.y = 2.6;
+torso.rotation.set(0, 0, 0);
+leftArmGroup.rotation.set(0, 0, 0);
+rightArmGroup.rotation.set(0, 0, 0);
+leftLegGroup.rotation.set(0, 0, 0);
+rightLegGroup.rotation.set(0, 0, 0);
+if (isJumping) {
+leftArmGroup.rotation.x = -0.7;
+rightArmGroup.rotation.x = -0.7;
+leftLegGroup.rotation.x = 0.35;
+rightLegGroup.rotation.x = 0.35;
+const s = Math.max(0.35, 1 - avatar.position.y * 0.45);
+contactShadow.scale.set(s, s, s);
+} else if (isMoving) {
+const speed = 13;
+const swing = Math.sin(animationTime * speed) * 0.65;
+const bob = Math.abs(Math.cos(animationTime * speed)) * 0.12;
+torso.position.y = 2.6 + bob;
+headGroup.position.y = 3.5 + bob;
+leftArmGroup.rotation.x = swing;
+rightArmGroup.rotation.x = -swing;
+leftLegGroup.rotation.x = -swing * 0.85;
+rightLegGroup.rotation.x = swing * 0.85;
+torso.rotation.y = Math.sin(animationTime * speed) * 0.05;
+headGroup.rotation.y = -torso.rotation.y;
+const shadowScale = 1 - bob * 0.7;
+contactShadow.scale.set(shadowScale, shadowScale, shadowScale);
+} else {
+const breath = Math.sin(animationTime * 2.2) * 0.025;
+torso.position.y = 2.6 + breath;
+headGroup.position.y = 3.5 + breath;
+leftArmGroup.rotation.z = 0.04 + Math.sin(animationTime * 1.8) * 0.01;
+rightArmGroup.rotation.z = -0.04 - Math.sin(animationTime * 1.8) * 0.01;
+headGroup.rotation.y = Math.sin(animationTime * 0.7) * 0.08;
+headGroup.rotation.x = Math.cos(animationTime * 1.1) * 0.03;
+contactShadow.scale.set(1, 1, 1);
+}
+contactShadow.position.x = avatar.position.x;
+contactShadow.position.z = avatar.position.z;
+updateCameraPosition(avatar.position);
+}
+// Interpolate remote players towards latest positions
+remotePlayers.forEach(remote => {
+remote.group.position.lerp(remote.pos, 0.2);
+let diffRot = remote.rot - remote.group.rotation.y;
+while (diffRot < -Math.PI) diffRot += Math.PI * 2;
+while (diffRot > Math.PI) diffRot -= Math.PI * 2;
+remote.group.rotation.y += diffRot * 0.2;
+});
+renderer.render(scene, camera);
+}
+window.addEventListener('resize', () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+});
+animate();
+</script>
+</body>
+</html>
