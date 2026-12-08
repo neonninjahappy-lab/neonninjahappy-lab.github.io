@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>CloudFurm 3D Game with Admin Commands Integration</title>
+    <title>CloudFurm 3D Game with Fixed Admin Commands & Realtime Processing</title>
     <style>
         :root {
             --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -1167,8 +1167,9 @@
         const remotePlayers = new Map(); // user_id -> { group, pos, targetPos, rot, targetRot, username, parts: {...}, animState, animTime, scale }
         const profileNamesCache = new Map(); // user_id -> username
         const processedMessageIds = new Set(); // UUID deduplication for chat
+        const processedCommandIds = new Set(); // UUID deduplication for admin commands
 
-        // Player physics / movement modifiers
+        // Player physics / movement modifiers & scale
         let customMoveSpeed = 7.5;
         let customJumpPower = 9.5;
         let avatarScaleMultiplier = 1.0;
@@ -1725,7 +1726,9 @@
                 .channel('public:cloudfurm_admin_commands')
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cloudfurm_admin_commands' }, payload => {
                     const cmd = payload.new;
-                    if (cmd) {
+                    if (cmd && cmd.id) {
+                        if (processedCommandIds.has(cmd.id)) return;
+                        processedCommandIds.add(cmd.id);
                         processAdminCommandEvent(cmd);
                     }
                 })
@@ -1733,50 +1736,60 @@
         }
 
         function processAdminCommandEvent(cmd) {
-            const { command_type, actor_id, target_user_id, message, numeric_value, actor_username } = cmd;
+            const { command_type, actor_id, target_user_id, message, numeric_value, value, actor_username } = cmd;
+            const finalValue = numeric_value !== undefined && numeric_value !== null ? numeric_value : value;
             const actorName = actor_username || profileNamesCache.get(actor_id) || "Admin";
 
             if (command_type === 'MSG' && message) {
                 displayAnnouncementBanner(actorName, message);
                 appendMessage("[Announcement] " + actorName, message, 'system');
             } else if (target_user_id) {
-                // Target-specific commands (;Big, ;Small, ;Normal, ;Speed, ;Jump, ;Reset)
                 if (target_user_id === localUserId) {
-                    applyLocalAdminCommand(command_type, numeric_value);
+                    applyLocalAdminCommand(command_type, finalValue);
                 }
                 const remote = remotePlayers.get(target_user_id);
                 if (remote) {
-                    applyRemoteAdminCommand(remote, command_type, numeric_value);
+                    applyRemoteAdminCommand(remote, command_type, finalValue);
+                }
+            } else {
+                // Fallback if target_user_id wasn't specified but command applies globally to actor or everyone
+                if (actor_id === localUserId) {
+                    applyLocalAdminCommand(command_type, finalValue);
                 }
             }
         }
 
-        function applyLocalAdminCommand(commandType, numericValue) {
-            if (commandType === 'BIG') {
+        function applyLocalAdminCommand(commandType, val) {
+            const upperType = (commandType || '').toUpperCase();
+            if (upperType === 'BIG') {
                 avatarScaleMultiplier = 1.8;
                 if (avatar) avatar.scale.set(avatarScaleMultiplier, avatarScaleMultiplier, avatarScaleMultiplier);
-            } else if (commandType === 'SMALL') {
+            } else if (upperType === 'SMALL') {
                 avatarScaleMultiplier = 0.55;
                 if (avatar) avatar.scale.set(avatarScaleMultiplier, avatarScaleMultiplier, avatarScaleMultiplier);
-            } else if (commandType === 'NORMAL' || commandType === 'RESET') {
+            } else if (upperType === 'NORMAL' || upperType === 'RESET') {
                 avatarScaleMultiplier = 1.0;
                 customMoveSpeed = 7.5;
                 customJumpPower = 9.5;
                 if (avatar) avatar.scale.set(1, 1, 1);
-            } else if (commandType === 'SPEED' && numericValue !== null && numericValue !== undefined) {
-                customMoveSpeed = Number(numericValue);
-            } else if (commandType === 'JUMP' && numericValue !== null && numericValue !== undefined) {
-                customJumpPower = Number(numericValue);
+            } else if (upperType === 'SPEED' && val !== null && val !== undefined) {
+                customMoveSpeed = Number(val);
+            } else if (upperType === 'JUMP' && val !== null && val !== undefined) {
+                customJumpPower = Number(val);
             }
         }
 
-        function applyRemoteAdminCommand(remote, commandType, numericValue) {
-            if (commandType === 'BIG') {
-                remote.group.scale.set(1.8, 1.8, 1.8);
-            } else if (commandType === 'SMALL') {
-                remote.group.scale.set(0.55, 0.55, 0.55);
-            } else if (commandType === 'NORMAL' || commandType === 'RESET') {
-                remote.group.scale.set(1, 1, 1);
+        function applyRemoteAdminCommand(remote, commandType, val) {
+            const upperType = (commandType || '').toUpperCase();
+            if (upperType === 'BIG') {
+                remote.scale = 1.8;
+                if (remote.group) remote.group.scale.set(1.8, 1.8, 1.8);
+            } else if (upperType === 'SMALL') {
+                remote.scale = 0.55;
+                if (remote.group) remote.group.scale.set(0.55, 0.55, 0.55);
+            } else if (upperType === 'NORMAL' || upperType === 'RESET') {
+                remote.scale = 1.0;
+                if (remote.group) remote.group.scale.set(1, 1, 1);
             }
         }
 
@@ -1789,6 +1802,12 @@
                 const parts = buildAvatarParts(group, false);
                 scene.add(group);
                 group.position.set(state.x || 0, state.y || 0, state.z || 0);
+                
+                let initialScale = 1.0;
+                // Check if admin scale applies or state includes scale
+                if (state.scale) initialScale = state.scale;
+                group.scale.set(initialScale, initialScale, initialScale);
+
                 remote = {
                     group,
                     pos: new THREE.Vector3(state.x || 0, state.y || 0, state.z || 0),
@@ -1798,7 +1817,8 @@
                     username: state.username || "Player",
                     parts,
                     animState: state.animState || 'idle',
-                    animTime: state.animTime || 0
+                    animTime: state.animTime || 0,
+                    scale: initialScale
                 };
                 remotePlayers.set(state.user_id, remote);
                 profileNamesCache.set(state.user_id, remote.username);
@@ -1809,6 +1829,10 @@
             remote.targetRot = state.rot || 0;
             remote.animState = state.animState || 'idle';
             remote.animTime = state.animTime || 0;
+            if (state.scale && remote.scale !== state.scale) {
+                remote.scale = state.scale;
+                remote.group.scale.set(state.scale, state.scale, state.scale);
+            }
             if (state.username) {
                 remote.username = state.username;
                 profileNamesCache.set(state.user_id, state.username);
@@ -1951,7 +1975,7 @@
 
             chatInput.value = '';
 
-            // Detect whether the message starts with ";"
+            // Detect admin command starting with ';' (case-insensitive check)
             if (rawText.startsWith(';')) {
                 await invokeAdminCommandEdgeFunction(rawText);
                 return;
@@ -1979,7 +2003,6 @@
         }
 
         async function invokeAdminCommandEdgeFunction(commandString) {
-            // Parse command and arguments
             const parts = commandString.slice(1).trim().split(/\s+/);
             const cmdName = parts[0].toLowerCase();
             const argText = parts.slice(1).join(' ');
@@ -2000,10 +2023,10 @@
                 payloadBody.message = argText || "Hello everyone!";
             } else if (cmdName === 'speed') {
                 payloadCommand = 'SPEED';
-                payloadBody.numeric_value = Number(parts[1]) || 50;
+                payloadBody.value = Number(parts[1]) || 20;
             } else if (cmdName === 'jump') {
                 payloadCommand = 'JUMP';
-                payloadBody.numeric_value = Number(parts[1]) || 100;
+                payloadBody.value = Number(parts[1]) || 30;
             } else {
                 appendMessage("[System]", "Unknown admin command: " + commandString, 'system');
                 return;
@@ -2020,7 +2043,16 @@
                     throw new Error(error.message || "Unauthorized or execution failed");
                 }
 
-                appendMessage("[System]", "Admin command executed successfully.", 'system');
+                // Process returned command record immediately on admin's own client
+                if (data) {
+                    const returnedCmd = data.command || data;
+                    if (returnedCmd && returnedCmd.id) {
+                        processedCommandIds.add(returnedCmd.id);
+                    }
+                    processAdminCommandEvent(returnedCmd);
+                }
+
+                appendMessage("[System]", "Admin Command executed successfully.", 'system');
             } catch (err) {
                 console.error("Admin command error:", err);
                 appendMessage("[System]", "Command rejected: You are not authorized or backend error occurred.", 'system');
@@ -2338,7 +2370,7 @@
         const clock = new THREE.Clock();
         const gravity = -28;
         let lastNetworkSync = 0;
-        let lastPositionSent = { x: 0, y: 0, z: 0, rot: 0, animState: '' };
+        let lastPositionSent = { x: 0, y: 0, z: 0, rot: 0, animState: '', scale: 1.0 };
 
         function animate() {
             requestAnimationFrame(animate);
@@ -2435,7 +2467,8 @@
                                    Math.abs(avatar.position.y - lastPositionSent.y) > 0.01 ||
                                    Math.abs(avatar.position.z - lastPositionSent.z) > 0.01 ||
                                    Math.abs(avatar.rotation.y - lastPositionSent.rot) > 0.01 ||
-                                   lastPositionSent.animState !== currentAnimState;
+                                   lastPositionSent.animState !== currentAnimState ||
+                                   lastPositionSent.scale !== avatarScaleMultiplier;
 
                 if (globalChannel && (now - lastNetworkSync > 75) && (isMoving || posChanged || isJumping)) {
                     lastNetworkSync = now;
@@ -2444,7 +2477,8 @@
                         y: avatar.position.y, 
                         z: avatar.position.z, 
                         rot: avatar.rotation.y,
-                        animState: currentAnimState
+                        animState: currentAnimState,
+                        scale: avatarScaleMultiplier
                     };
                     globalChannel.send({
                         type: 'broadcast',
@@ -2457,7 +2491,8 @@
                             z: avatar.position.z,
                             rot: avatar.rotation.y,
                             animState: currentAnimState,
-                            animTime: animationTime
+                            animTime: animationTime,
+                            scale: avatarScaleMultiplier
                         }
                     });
                 }
