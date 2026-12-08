@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>CloudFurm 3D Game with Real-Time Supabase Multiplayer</title>
+    <title>CloudFurm 3D Game with Supabase Realtime Broadcast & Presence</title>
     <style>
         :root {
             --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -886,7 +886,7 @@
     <div id="auth-overlay">
         <div class="auth-modal">
             <h2>Join CloudFurm Game</h2>
-            <p>Enter your player username to connect to Supabase authentication and multiplayer chat.</p>
+            <p>Enter your player username to connect to Supabase authentication and real-time multiplayer.</p>
             <input type="text" id="auth-username-input" class="auth-input" placeholder="Your Username (e.g. Player123)" maxlength="24" autocomplete="off">
             <div class="auth-error" id="auth-error-msg"></div>
             <button id="auth-join-btn" class="auth-btn">Play Now</button>
@@ -944,7 +944,7 @@
                     Players
                 </button>
                 <button class="menu-tab" data-tab="settings">
-                    <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c-.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+                    <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
                     Settings
                 </button>
                 <button class="menu-tab" data-tab="report">
@@ -1056,10 +1056,11 @@
 
         let localUserId = null;
         let localUsername = "Player_" + Math.floor(Math.random() * 9000 + 1000);
-        let supabaseChannel = null;
+        let globalChannel = null;
         let isGameInitialized = false;
-        const remotePlayers = new Map();
+        const remotePlayers = new Map(); // user_id -> { group, pos, targetPos, rot, targetRot, username }
         const profileNamesCache = new Map(); // user_id -> username
+        const processedMessageIds = new Set(); // UUID deduplication for chat
 
         const authOverlay = document.getElementById('auth-overlay');
         const authUsernameInput = document.getElementById('auth-username-input');
@@ -1230,8 +1231,8 @@
             scene.add(avatar);
             buildAvatarParts(avatar, true);
 
-            // Setup Multiplayer & Chat Subscriptions
-            setupSupabaseRealtime();
+            // Setup Realtime Broadcast, Presence & Chat Subscriptions on "cloudfurm:global"
+            setupRealtimeMultiplayer();
             loadExistingChatMessages();
 
             // Start Game Loop
@@ -1421,74 +1422,110 @@
             }, 2500);
         }
 
-        // --- SUPABASE MULTIPLAYER & REALTIME CHAT ---
-        function setupSupabaseRealtime() {
-            supabaseChannel = supabaseClient.channel('cloudfurm-game-room', {
+        // --- SUPABASE REALTIME BROADCAST, PRESENCE & CHAT ---
+        function setupRealtimeMultiplayer() {
+            // Use the exact channel requested: "cloudfurm:global" with private config
+            globalChannel = supabaseClient.channel('cloudfurm:global', {
                 config: {
+                    private: true,
                     presence: { key: localUserId },
                     broadcast: { self: false }
                 }
             });
 
-            supabaseChannel
-                .on('broadcast', { event: 'player_state' }, payload => {
-                    handleRemotePlayerState(payload.payload);
-                })
+            // 1. Broadcast listener for player movement & rotation
+            globalChannel.on('broadcast', { event: 'player_movement' }, payload => {
+                handleRemotePlayerMovement(payload.payload);
+            });
+
+            // 2. Presence listeners for player roster
+            globalChannel
                 .on('presence', { event: 'sync' }, () => {
                     updatePlayerListUI();
                 })
-                .on('presence', { event: 'leave' }, ({ key }) => {
-                    removeRemotePlayer(key);
-                })
-                .subscribe(async (status) => {
-                    if (status === 'SUBSCRIBED') {
-                        await supabaseChannel.track({
-                            user_id: localUserId,
-                            username: localUsername,
-                            online_at: new Date().toISOString()
-                        });
+                .on('presence', { event: 'join' }, ({ key, newPresences }) => {
+                    if (newPresences && newPresences[0]) {
+                        const p = newPresences[0];
+                        if (p.user_id && p.user_id !== localUserId) {
+                            profileNamesCache.set(p.user_id, p.username || "Player");
+                        }
                     }
+                    updatePlayerListUI();
+                })
+                .on('presence', { event: 'leave' }, ({ key, leftPresences }) => {
+                    if (leftPresences && leftPresences[0]) {
+                        removeRemotePlayer(leftPresences[0].user_id || key);
+                    }
+                    updatePlayerListUI();
                 });
 
-            // Listen to chat_messages table (schema: id, user_id, content, created_at)
+            // Subscribe to channel and track presence
+            globalChannel.subscribe(async (status) => {
+                if (status === 'SUBSCRIBED') {
+                    console.log("Successfully subscribed to cloudfurm:global channel");
+                    await globalChannel.track({
+                        user_id: localUserId,
+                        username: localUsername,
+                        online_at: new Date().toISOString()
+                    });
+                } else if (status === 'CHANNEL_ERROR') {
+                    console.error("Realtime channel subscription error on cloudfurm:global");
+                }
+            });
+
+            // 3. Realtime Postgres Changes on chat_messages table
             supabaseClient
                 .channel('public:chat_messages')
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, async payload => {
                     const msg = payload.new;
-                    if (msg.user_id !== localUserId) {
-                        let senderName = profileNamesCache.get(msg.user_id);
-                        if (!senderName) {
-                            const { data: profData } = await supabaseClient
-                                .from('profiles')
-                                .select('username')
-                                .eq('id', msg.user_id)
-                                .single();
-                            senderName = profData?.username || "Player";
-                            profileNamesCache.set(msg.user_id, senderName);
+                    if (msg && msg.id && !processedMessageIds.has(msg.id)) {
+                        processedMessageIds.add(msg.id);
+                        if (msg.user_id !== localUserId) {
+                            let senderName = profileNamesCache.get(msg.user_id);
+                            if (!senderName) {
+                                const { data: profData } = await supabaseClient
+                                    .from('profiles')
+                                    .select('username')
+                                    .eq('id', msg.user_id)
+                                    .single();
+                                senderName = profData?.username || "Player";
+                                profileNamesCache.set(msg.user_id, senderName);
+                            }
+                            appendMessage(senderName, msg.content, 'remote');
                         }
-                        appendMessage(senderName, msg.content, 'remote');
                     }
                 })
                 .subscribe();
         }
 
-        function handleRemotePlayerState(state) {
-            if (!state || state.user_id === localUserId) return;
+        function handleRemotePlayerMovement(state) {
+            if (!state || !state.user_id || state.user_id === localUserId) return;
 
             let remote = remotePlayers.get(state.user_id);
             if (!remote) {
                 const group = new THREE.Group();
                 buildAvatarParts(group, false);
                 scene.add(group);
-                remote = { group, pos: new THREE.Vector3(state.x, state.y, state.z), rot: state.rot || 0, username: state.username || "Player" };
+                group.position.set(state.x || 0, state.y || 0, state.z || 0);
+                remote = {
+                    group,
+                    pos: new THREE.Vector3(state.x || 0, state.y || 0, state.z || 0),
+                    targetPos: new THREE.Vector3(state.x || 0, state.y || 0, state.z || 0),
+                    rot: state.rot || 0,
+                    targetRot: state.rot || 0,
+                    username: state.username || "Player"
+                };
                 remotePlayers.set(state.user_id, remote);
                 profileNamesCache.set(state.user_id, remote.username);
                 updatePlayerListUI();
             }
 
-            remote.pos.set(state.x, state.y, state.z);
-            remote.rot = state.rot || 0;
-            remote.username = state.username || remote.username;
+            remote.targetPos.set(state.x, state.y, state.z);
+            remote.targetRot = state.rot || 0;
+            if (state.username) {
+                remote.username = state.username;
+                profileNamesCache.set(state.user_id, state.username);
+            }
         }
 
         function removeRemotePlayer(userId) {
@@ -1516,21 +1553,23 @@
                 </div>
             `;
 
-            // Also check supabaseChannel presence state for accurate roster
-            const presenceState = supabaseChannel ? supabaseChannel.presenceState() : {};
             const activeUserIds = new Set();
-            for (const presenceKey in presenceState) {
-                const presences = presenceState[presenceKey];
-                if (presences && presences.length > 0) {
-                    const p = presences[0];
-                    if (p.user_id && p.user_id !== localUserId) {
-                        activeUserIds.add(p.user_id);
-                        if (p.username) profileNamesCache.set(p.user_id, p.username);
+            if (globalChannel) {
+                const presenceState = globalChannel.presenceState();
+                for (const key in presenceState) {
+                    const presences = presenceState[key];
+                    if (presences && presences.length > 0) {
+                        const p = presences[0];
+                        if (p.user_id && p.user_id !== localUserId) {
+                            activeUserIds.add(p.user_id);
+                            if (p.username) profileNamesCache.set(p.user_id, p.username);
+                        }
                     }
                 }
             }
 
-            remotePlayers.forEach((remote, uid) => {
+            // Also include active broadcasted remote players
+            remotePlayers.forEach((_, uid) => {
                 activeUserIds.add(uid);
             });
 
@@ -1600,6 +1639,7 @@
                 if (data && !error) {
                     chatMessages.innerHTML = '';
                     for (const msg of data) {
+                        if (msg.id) processedMessageIds.add(msg.id);
                         let senderName = profileNamesCache.get(msg.user_id);
                         if (!senderName) {
                             const { data: pData } = await supabaseClient
@@ -1630,14 +1670,19 @@
             chatInput.value = '';
 
             try {
-                await supabaseClient.from('chat_messages').insert([
-                    { user_id: localUserId, content: text }
-                ]);
+                const { data, error } = await supabaseClient
+                    .from('chat_messages')
+                    .insert([{ user_id: localUserId, content: text }])
+                    .select('id');
+
+                if (data && data[0] && data[0].id) {
+                    processedMessageIds.add(data[0].id);
+                }
             } catch (err) {
                 console.warn("Error inserting chat message:", err);
             }
 
-            appendMessage(localUsername, text, 'user');
+            appendMessage(localUsername, text, 'user', false);
         }
 
         function appendMessage(sender, text, type, shouldNotify = true) {
@@ -1952,6 +1997,7 @@
         const moveSpeed = 7.5;
         const gravity = -28;
         let lastNetworkSync = 0;
+        let lastPositionSent = { x: 0, y: 0, z: 0, rot: 0 };
 
         function animate() {
             requestAnimationFrame(animate);
@@ -2016,13 +2062,19 @@
                     }
                 }
 
-                // Broadcast position to Supabase Realtime (~50ms throttle)
+                // Broadcast movement updates every 50-100ms when moving or changing rotation
                 const now = performance.now();
-                if (supabaseChannel && now - lastNetworkSync > 50) {
+                const posChanged = Math.abs(avatar.position.x - lastPositionSent.x) > 0.01 ||
+                                   Math.abs(avatar.position.y - lastPositionSent.y) > 0.01 ||
+                                   Math.abs(avatar.position.z - lastPositionSent.z) > 0.01 ||
+                                   Math.abs(avatar.rotation.y - lastPositionSent.rot) > 0.01;
+
+                if (globalChannel && (now - lastNetworkSync > 75) && (isMoving || posChanged || isJumping)) {
                     lastNetworkSync = now;
-                    supabaseChannel.send({
+                    lastPositionSent = { x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, rot: avatar.rotation.y };
+                    globalChannel.send({
                         type: 'broadcast',
-                        event: 'player_state',
+                        event: 'player_movement',
                         payload: {
                             user_id: localUserId,
                             username: localUsername,
@@ -2088,10 +2140,10 @@
                 updateCameraPosition(avatar.position);
             }
 
-            // Interpolate remote players
+            // Smooth interpolation for remote players
             remotePlayers.forEach(remote => {
-                remote.group.position.lerp(remote.pos, 0.2);
-                let diffRot = remote.rot - remote.group.rotation.y;
+                remote.group.position.lerp(remote.targetPos, 0.2);
+                let diffRot = remote.targetRot - remote.group.rotation.y;
                 while (diffRot < -Math.PI) diffRot += Math.PI * 2;
                 while (diffRot > Math.PI) diffRot -= Math.PI * 2;
                 remote.group.rotation.y += diffRot * 0.2;
